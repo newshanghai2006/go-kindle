@@ -5,6 +5,7 @@ import hmac
 import json
 import logging
 import threading
+import time
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -25,6 +26,8 @@ class Dashboard:
         self.data_dir = data_dir
         self.weather = WeatherClient(data_dir / "weather-cache.json")
         self.lock = threading.Lock()
+        self.render_lock = threading.Lock()
+        self.battery = None
         self.wake = threading.Event()
         self.stop = threading.Event()
         self.png = b""
@@ -33,10 +36,35 @@ class Dashboard:
         self.update(fetch=False)
 
     def update(self, fetch=True):
+        with self.render_lock:
+            self._update(fetch)
+
+    def battery_snapshot(self):
+        with self.lock:
+            if self.battery is None:
+                return None
+            return {**self.battery, "stale": time.time() - self.battery["reported_at"] >= 1800}
+
+    def report_battery(self, report):
+        if not isinstance(report, dict) or set(report) - {"percent", "charging"}:
+            raise ValueError("电量上报仅支持 percent 和 charging 字段")
+        percent = report.get("percent")
+        charging = report.get("charging")
+        if type(percent) is not int or not 0 <= percent <= 100:
+            raise ValueError("percent 必须是 0–100 的整数")
+        if charging is not None and type(charging) is not bool:
+            raise ValueError("charging 必须是布尔值或 null")
+        with self.lock:
+            self.battery = {"percent": percent, "charging": charging, "reported_at": time.time()}
+        # Complete the render before acknowledging so the next PNG includes it.
+        self.update(fetch=False)
+        return self.battery_snapshot()
+
+    def _update(self, fetch):
         config = self.config.snapshot()
         now = datetime.now(ZoneInfo(config["timezone"]))
         weather = self.weather.get(config, now, fetch=fetch) if config["show_weather"] else {"data": None}
-        png = render(config, weather, now)
+        png = render(config, weather, now, self.battery_snapshot())
         atomic_write(self.data_dir / "dashboard.png", png)
         with self.lock:
             self.png = png
@@ -62,7 +90,8 @@ class Dashboard:
 
     def snapshot(self):
         with self.lock:
-            return self.png, dict(self.status)
+            png, status = self.png, dict(self.status)
+        return png, {**status, "battery": self.battery_snapshot()}
 
 
 def make_handler(dashboard: Dashboard, admin_token: str = ""):
@@ -149,11 +178,28 @@ def make_handler(dashboard: Dashboard, admin_token: str = ""):
                 self.json_reply(500, {"error": "配置写入失败，请检查目录权限"})
 
         def do_POST(self):
-            if urlsplit(self.path).path != "/api/refresh":
+            path = urlsplit(self.path).path
+            if path not in ("/api/refresh", "/api/battery"):
                 return self.json_reply(404, {"error": "不存在的路径"})
-            if self.authorized() and self.same_origin():
+            if not self.authorized() or not self.same_origin():
+                return
+            if path == "/api/refresh":
                 dashboard.wake.set()
-                self.json_reply(202, {"message": "刷新已排队"})
+                return self.json_reply(202, {"message": "刷新已排队"})
+            if self.headers.get_content_type() != "application/json":
+                return self.json_reply(415, {"error": "请发送 application/json"})
+            try:
+                size = int(self.headers.get("Content-Length", "0"))
+                if not 1 <= size <= 1024:
+                    return self.json_reply(413, {"error": "电量内容应为 1–1024 字节"})
+                report = json.loads(self.rfile.read(size))
+                battery = dashboard.report_battery(report)
+                self.json_reply(200, {"battery": battery})
+            except (ValueError, UnicodeDecodeError) as exc:
+                self.json_reply(400, {"error": str(exc)})
+            except Exception:
+                LOG.exception("电量更新失败，保留上一张图片")
+                self.json_reply(500, {"error": "电量画面更新失败，请查看服务器日志"})
 
     return Handler
 

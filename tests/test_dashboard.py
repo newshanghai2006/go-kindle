@@ -14,7 +14,7 @@ from zoneinfo import ZoneInfo
 from PIL import Image
 
 from dashboard.config import DEFAULTS, ConfigStore, validate
-from dashboard.render import render
+from dashboard.render import battery_label, render
 from dashboard.server import Dashboard, make_handler
 from dashboard.weather import WeatherClient, demo_weather, normalize
 
@@ -47,6 +47,17 @@ class ConfigTests(unittest.TestCase):
 
 
 class RenderTests(unittest.TestCase):
+    def test_battery_footer_uses_real_values_or_unknown(self):
+        self.assertEqual(battery_label(None), "电量 --")
+        self.assertEqual(battery_label({"percent": 78, "charging": False}), "电量 78%")
+        self.assertEqual(battery_label({"percent": 0, "charging": True}), "充电 0%")
+        self.assertEqual(battery_label({"percent": 78, "stale": True}), "电量 --")
+        weather = demo_weather(NOW)
+        baseline = Image.open(io.BytesIO(render(DEFAULTS, weather, NOW)))
+        reported = Image.open(io.BytesIO(render(DEFAULTS, weather, NOW, {"percent": 78, "charging": True})))
+        self.assertEqual(baseline.crop((0, 0, 600, 766)).tobytes(), reported.crop((0, 0, 600, 766)).tobytes())
+        self.assertNotEqual(baseline.crop((478, 766, 570, 800)).tobytes(), reported.crop((478, 766, 570, 800)).tobytes())
+
     def test_kindle_output_is_binary_grayscale(self):
         png = render(DEFAULTS, demo_weather(NOW), NOW)
         with Image.open(io.BytesIO(png)) as image:
@@ -185,6 +196,43 @@ class ServerTests(unittest.TestCase):
             result.exception.close()
         with self.request("/api/refresh", "POST") as response:
             self.assertEqual(response.status, 202)
+
+    def test_battery_report_updates_image_before_reply_and_expires(self):
+        previous, _ = self.dashboard.snapshot()
+        with patch("dashboard.server.time.time", return_value=1000):
+            with self.request("/api/battery", "POST", {"percent": 78, "charging": True}) as response:
+                battery = json.load(response)["battery"]
+            current, status = self.dashboard.snapshot()
+            self.assertNotEqual(previous, current)
+            self.assertEqual(status["battery"], battery)
+            self.assertEqual(battery["percent"], 78)
+            self.assertTrue(battery["charging"])
+            self.assertFalse(battery["stale"])
+        with patch("dashboard.server.time.time", return_value=2800):
+            self.assertTrue(self.dashboard.battery_snapshot()["stale"])
+            self.dashboard.update(fetch=False)
+        with self.request("/healthz") as response:
+            self.assertTrue(json.load(response)["battery"]["stale"])
+
+    def test_battery_rejects_invalid_or_unauthorized_reports(self):
+        with self.assertRaises(HTTPError) as result:
+            self.request("/api/battery", "POST", {"percent": 78}, authenticated=False)
+        self.assertEqual(result.exception.code, 401)
+        result.exception.close()
+        for body in ({"percent": -1}, {"percent": 101}, {"percent": True},
+                     {"percent": "78"}, {"percent": 78, "charging": 1},
+                     {"percent": 78, "unknown": 1}, {}, []):
+            with self.subTest(body=body), self.assertRaises(HTTPError) as result:
+                self.request("/api/battery", "POST", body)
+            self.assertEqual(result.exception.code, 400)
+            result.exception.close()
+        self.assertIsNone(self.dashboard.battery_snapshot())
+
+    def test_zero_percent_and_unknown_charging_are_valid(self):
+        with self.request("/api/battery", "POST", {"percent": 0}) as response:
+            battery = json.load(response)["battery"]
+        self.assertEqual(battery["percent"], 0)
+        self.assertIsNone(battery["charging"])
 
 
 if __name__ == "__main__":

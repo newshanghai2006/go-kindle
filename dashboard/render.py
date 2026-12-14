@@ -174,7 +174,14 @@ def draw_calendar(c: Canvas, now: datetime):
                 c.text(px, py, str(day), 12, fill=255 if day == now.day else 0)
 
 
-def render(config: dict, weather: dict, now: datetime) -> bytes:
+def battery_label(battery: dict | None) -> str:
+    if not battery or battery.get("stale"):
+        return "电量 --"
+    prefix = "充电" if battery.get("charging") else "电量"
+    return f'{prefix} {battery["percent"]}%'
+
+
+def render(config: dict, weather: dict, now: datetime, battery: dict | None = None) -> bytes:
     c = Canvas(find_font(config["font_path"]))
     lunar = Solar.fromYmd(now.year, now.month, now.day).getLunar()
     c.text(32, 28, now.strftime("%Y年%m月%d日"), 18)
@@ -259,7 +266,8 @@ def render(config: dict, weather: dict, now: datetime) -> bytes:
     elif not weather.get("data"):
         status = "天气离线"
     c.text(32, 780, f'更新 {now:%H:%M} · {status}', 11, max_width=235)
-    c.text(285, 779, config["footer"], 12, max_width=282)
+    c.text(285, 779, config["footer"], 12, max_width=176)
+    c.text(478, 779, battery_label(battery), 12, max_width=90)
     image = c.image.resize((config["width"], config["height"]), Image.Resampling.LANCZOS)
     if config["rotation"]:
         image = image.rotate(-config["rotation"], expand=True)

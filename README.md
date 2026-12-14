@@ -16,8 +16,9 @@
 - 网页设置地点名称、坐标、时区、刷新间隔、尺寸、旋转、模块开关、寄语与页脚。
 - 断网使用上次天气缓存，并标注缓存观测时间；从未获取过天气时明确显示离线，日期和农历正常工作。
 - 直接运行、systemd 或 Docker 部署；KUAL 菜单启动与停止显示。
+- Kindle 自动上报电量与充电状态，显示在看板右下角；未知或过期的电量明确标注。
 
-当前是固定版式的可配置看板，暂不提供拖拽排版、个人日历同步或设备电池上报。农历月相为示意图，宜忌仅作传统文化展示。
+当前是固定版式的可配置看板，暂不提供拖拽排版或个人日历同步。电量上报面向单台 Kindle；农历月相为示意图，宜忌仅作传统文化展示。
 
 ## 设备与运行环境
 
@@ -114,7 +115,7 @@ docker compose exec go-kindle cat /app/data/config.json
 
 ### 设置管理令牌（可选）
 
-默认家庭局域网免登录。设置 `DASHBOARD_ADMIN_TOKEN` 后，读取/修改配置和手动刷新需要令牌；图片与健康状态仍可直接读取，Kindle 无需携带令牌。
+默认家庭局域网免登录。设置 `DASHBOARD_ADMIN_TOKEN` 后，读取/修改配置、手动刷新和电量上报需要令牌；图片与健康状态仍可直接读取。Kindle 下载图片无需令牌，上报电量时需在扩展 `config.sh` 的 `ADMIN_TOKEN` 中填写同一个令牌。
 
 ```bash
 # Linux / macOS
@@ -144,6 +145,7 @@ PowerShell 使用 `$env:DASHBOARD_ADMIN_TOKEN='your-random-token'`。令牌请�
   start.sh
   stop.sh
   dashboard.sh
+  battery.sh
 ```
 
 编辑其中的 `config.sh`：
@@ -152,6 +154,8 @@ PowerShell 使用 `$env:DASHBOARD_ADMIN_TOKEN='your-random-token'`。令牌请�
 DASHBOARD_URL='http://192.168.1.100:8092/dashboard.png'
 REFRESH_SECONDS=300
 FULL_CLEAR=1
+# 服务器设置了 DASHBOARD_ADMIN_TOKEN 时，在此填写同一个令牌
+ADMIN_TOKEN=''
 ```
 
 把 `192.168.1.100` 替换成服务器的真实局域网 IP；不要使用 `localhost`。脚本保存为 **UTF-8、LF 换行**，不要带 BOM。菜单通过 `sh` 调用，通常无需在 Kindle 的 FAT 分区设置可执行权限。
@@ -181,6 +185,43 @@ sh /mnt/us/extensions/go-kindle/stop.sh
 
 日志在 `/mnt/us/extensions/go-kindle/dashboard.log`，仅异常时写入详细信息。`frame.png` 是最近下载的图片；`run.lock/pid` 记录进程。
 
+### Kindle 电量与充电状态
+
+看板右下角显示 Kindle 本机的电量，例如 `电量 78%`；正在充电时显示 `充电 78%`。原页脚短句保留在电量左侧，长内容按可用空间缩小或截断。
+
+服务器无法直接读取 Kindle 电池。扩展在**每次下载图片之前**执行以下流程：
+
+1. 使用 `lipc-get-prop com.lab126.powerd battLevel` 读取电量，使用 `isCharging` 读取充电状态。
+2. 若系统属性不可用，尝试 `/sys/class/power_supply/*/capacity` 和对应的 `status`。
+3. 通过 `POST /api/battery` 上报。服务器完成一次不请求天气的图片生成后返回，Kindle 再下载新图片，因此无需等到下一次定时刷新才能显示此次电量。
+
+电量显示规则：
+
+- 未上报或无法读取时显示 `电量 --`，不会填入虚构的百分比。
+- 最后一次上报超过 **30 分钟**，下一次生成图片时改为 `电量 --`；恢复上报后自动显示新值。
+- 电量存在服务器内存中，服务重启后等待下一次 Kindle 上报。`/healthz` 的 `battery` 字段提供百分比、充电状态、上报时间戳与是否过期。
+- 上报失败仍会继续下载图片，不会因为缺少电量数据而停止整个看板。
+- 一个服务对应一台 Kindle；多台设备同时上报时，显示最后一次上报的设备电量。
+
+默认上报地址从 `DASHBOARD_URL` 自动推导：`http://服务器IP:8092/api/battery`。使用反向代理或自定义图片路径时，可在 `config.sh` 中单独填写 `BATTERY_URL='http://你的地址/api/battery'`。上报令牌使用 `ADMIN_TOKEN`，不要放进 URL。
+
+**已有安装如何更新：**
+
+1. 更新玩客云上的项目代码，然后执行 `sudo systemctl restart go-kindle.service`；Docker 部署则重新构建并启动容器。
+2. 在 Kindle 的 KUAL 中停止旧看板，将新版 `dashboard.sh` 和新增的 `battery.sh` 复制到 `/mnt/us/extensions/go-kindle/`，保留现有 `config.sh` 中的服务器 IP 与刷新设置。
+3. 若服务器设置了管理令牌，在 `config.sh` 中新增 `ADMIN_TOKEN='与服务器相同的令牌'`；未设置时可以省略或留空。
+4. 重新启动 KUAL 看板，首次成功上报后的画面即会显示电量。
+
+如仍显示 `电量 --`，在 Kindle SSH 中检查：
+
+```sh
+lipc-get-prop com.lab126.powerd battLevel
+lipc-get-prop com.lab126.powerd isCharging
+cat /mnt/us/extensions/go-kindle/dashboard.log
+```
+
+若属性与 sysfs 电池接口均不可用，需要按具体固件适配读取方式。若日志显示上报失败，核对服务器是否已更新、`ADMIN_TOKEN` 是否一致，以及 wget 是否支持 `--post-data` / `--header`；也可使用该固件可用的 curl。当前实现已做接口与脚本模拟验证，Kindle 电池接口仍需实机确认。
+
 ## 定制内容
 
 优先使用网页设置。也可在停服时把 `config.example.json` 复制到 `data/config.json` 后修改并重启；运行期间手动编辑文件不会自动重载，请使用网页/API。字段如下：
@@ -202,7 +243,7 @@ sh /mnt/us/extensions/go-kindle/stop.sh
 | `countdown_title` | 新年 | 自定义倒计时名称 |
 | `countdown_date` | 空 | `YYYY-MM-DD`；空表示下一年元旦；过去日期显示“天前” |
 | `message` | 保持好奇，认真生活。 | 关闭相应模块时使用的寄语，最多 120 字符 |
-| `footer` | 今日事，今日毕。 | 右侧页脚短句，长内容自动缩小/截断 |
+| `footer` | 今日事，今日毕。 | 位于电量左侧的页脚短句，长内容自动缩小/截断 |
 
 版式代码位于 [`dashboard/render.py`](dashboard/render.py)，采用 Pillow 直接绘图，无浏览器或图形桌面依赖。扩展新模块可在这里修改。短句与宜忌会根据可用空间缩小或截断，并非所有 120 字符都能完整展示在一个小区域。
 
@@ -215,6 +256,7 @@ GET  /healthz          渲染与天气状态；有可用画面且渲染正常时
 GET  /api/config       当前配置
 PUT  /api/config       局部更新 JSON 配置，并排队生成
 POST /api/refresh      排队重新生成，仍遵循天气缓存周期
+POST /api/battery      上报电量与充电状态，并完成图片生成
 ```
 
 天气离线但本地画面生成成功时 `/healthz` 仍返回 200，检查 `weather_available` / `weather_stale` 可区分天气状况。没有图片或渲染异常时返回 503。
@@ -227,6 +269,8 @@ curl -X PUT http://127.0.0.1:8092/api/config \
 ```
 
 未设置令牌时可省略 Authorization。非法字段、错误类型、越界坐标等会返回错误，旧配置不会被覆盖。保存配置与生成 PNG 均采用临时文件加原子替换。
+
+电量接口同样使用可选的 `Authorization: Bearer ...`，JSON 内容为 `{"percent":78,"charging":true}`：`percent` 必须是 0–100 的整数；`charging` 可为布尔值或 `null`，也可省略。此处的 78 仅是协议示例，Kindle 脚本上报实际读数。响应成功时新图片已包含本次上报；该接口不会主动请求天气数据。
 
 ## 玩客云开机自启：systemd
 
@@ -412,9 +456,10 @@ python -m dashboard --demo --render preview.png
 sh -n kindle/go-kindle/start.sh
 sh -n kindle/go-kindle/stop.sh
 sh -n kindle/go-kindle/dashboard.sh
+sh -n kindle/go-kindle/battery.sh
 ```
 
-测试不依赖天气服务，覆盖配置校验与持久化、黑白 PNG 与旋转、离线缓存与地点隔离、HTTP 接口和令牌控制。GitHub Actions 对 Python 3.10、3.12、3.14 执行同一组验证；这不替代 Kindle/ARM 实机测试。
+测试不依赖天气服务，覆盖配置校验与持久化、黑白 PNG 与旋转、离线缓存与地点隔离、HTTP 接口和令牌控制、电量上报与过期、Kindle 属性读取与 sysfs 回退。GitHub Actions 对 Python 3.10、3.12、3.14 执行同一组验证；这不替代 Kindle/ARM 实机测试。
 
 ```text
 dashboard/           HTTP 服务、天气缓存、绘图、网页设置
