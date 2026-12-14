@@ -12,6 +12,8 @@ from PIL import Image, ImageDraw, ImageFont
 
 from .weather import weather_name
 
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+
 FONT_CANDIDATES = (
     "/usr/share/fonts/truetype/wqy/wqy-microhei.ttc",
     "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
@@ -23,10 +25,15 @@ FONT_CANDIDATES = (
 
 def find_font(configured: str = "") -> str:
     candidates = [configured] if configured else []
-    candidates += [os.environ.get("DASHBOARD_FONT", ""), *FONT_CANDIDATES]
+    candidates += [os.environ.get("DASHBOARD_FONT", ""), "font.ttf", *FONT_CANDIDATES]
     for candidate in candidates:
-        if candidate and Path(candidate).is_file():
-            return candidate
+        if not candidate:
+            continue
+        path = Path(candidate).expanduser()
+        if not path.is_absolute():
+            path = PROJECT_ROOT / path
+        if path.is_file():
+            return str(path)
     raise RuntimeError("未找到中文字体。安装 fonts-wqy-microhei 或设置 font_path / DASHBOARD_FONT。")
 
 

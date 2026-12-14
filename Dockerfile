@@ -9,9 +9,10 @@ RUN apt-get update \
     && /opt/venv/bin/pip install --no-cache-dir 'lunar_python>=1.4.8,<2'
 WORKDIR /app
 COPY dashboard /app/dashboard
+COPY font.ttf /app/font.ttf
 RUN useradd --system --user-group --uid 10001 dashboard && mkdir /app/data && chown dashboard:dashboard /app/data
 USER dashboard
-EXPOSE 8080
+EXPOSE 8092
 VOLUME ["/app/data"]
-HEALTHCHECK --interval=60s --timeout=5s --start-period=20s CMD /opt/venv/bin/python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/healthz', timeout=3)"
+HEALTHCHECK --interval=60s --timeout=5s --start-period=20s CMD /opt/venv/bin/python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8092/healthz', timeout=3)"
 ENTRYPOINT ["/opt/venv/bin/python", "-m", "dashboard"]

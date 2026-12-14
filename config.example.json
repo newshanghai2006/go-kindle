@@ -8,7 +8,7 @@
   "rotation": 0,
   "refresh_seconds": 300,
   "weather_refresh_minutes": 30,
-  "font_path": "",
+  "font_path": "font.ttf",
   "show_weather": true,
   "show_lunar": true,
   "show_almanac": true,

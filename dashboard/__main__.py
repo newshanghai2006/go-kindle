@@ -18,7 +18,7 @@ def main():
     parser.add_argument("--config", type=Path, default=Path("data/config.json"))
     parser.add_argument("--data-dir", type=Path, default=Path("data"))
     parser.add_argument("--host", default=os.environ.get("DASHBOARD_HOST", "0.0.0.0"))
-    parser.add_argument("--port", type=int, default=int(os.environ.get("DASHBOARD_PORT", "8080")))
+    parser.add_argument("--port", type=int, default=int(os.environ.get("DASHBOARD_PORT", "8092")))
     parser.add_argument("--render", type=Path, metavar="PNG", help="生成一次图片后退出")
     parser.add_argument("--demo", action="store_true", help="单次生成时使用明确标注的演示天气，不访问网络")
     args = parser.parse_args()

@@ -66,17 +66,17 @@ python -m pip install -r requirements.txt
 python -m dashboard
 ```
 
-Windows 默认查找微软雅黑；macOS 默认查找苹方；Linux 可安装 `fonts-wqy-microhei` 或 `fonts-noto-cjk`。也可通过配置 `font_path` 或环境变量 `DASHBOARD_FONT` 指定中文 `.ttf` / `.ttc` / `.otf` 文件。字体需自行合法取得，本仓库不打包字体。
+默认使用项目根目录下的 `font.ttf`，Docker 镜像也会包含该文件。可通过配置 `font_path` 指定其他中文 `.ttf` / `.ttc` / `.otf` 文件；相对路径按项目根目录解析，不受启动目录影响。`font_path` 留空时可通过环境变量 `DASHBOARD_FONT` 指定字体，否则优先使用 `font.ttf`。字体缺失时会继续查找系统中文字体：Windows 微软雅黑、macOS 苹方，Linux 可安装 `fonts-wqy-microhei` 或 `fonts-noto-cjk`。
 
 启动后访问：
 
-- 设置与预览：`http://服务器IP:8080/`
-- Kindle 图片：`http://服务器IP:8080/dashboard.png`
-- 运行状态：`http://服务器IP:8080/healthz`
+- 设置与预览：`http://服务器IP:8092/`
+- Kindle 图片：`http://服务器IP:8092/dashboard.png`
+- 运行状态：`http://服务器IP:8092/healthz`
 
 第一次启动即使天气无法联网也能显示页面。网页点击“保存并生成”后，配置保存在 `data/config.json`，新图片通常在数秒内产生；天气请求最长等待约 12 秒。服务启动后会自动周期运行。
 
-服务默认监听 `0.0.0.0:8080`，方便局域网访问。仅本机使用时加 `--host 127.0.0.1`。仅在可信家庭网络使用；若通过代理向外提供访问，应配置 HTTPS 与访问控制。
+服务默认监听 `0.0.0.0:8092`，方便局域网访问。仅本机使用时加 `--host 127.0.0.1`。仅在可信家庭网络使用；若通过代理向外提供访问，应配置 HTTPS 与访问控制。
 
 ### 生成一张图片，不启动服务
 
@@ -126,7 +126,7 @@ PowerShell 使用 `$env:DASHBOARD_ADMIN_TOKEN='your-random-token'`。令牌请�
 
 ### 1. 先确认图片可用
 
-让 Kindle 与服务器接入同一局域网。用另一台电脑打开 `http://服务器IP:8080/dashboard.png`，确认能看到图片，实际尺寸与屏幕方向相符。
+让 Kindle 与服务器接入同一局域网。用另一台电脑打开 `http://服务器IP:8092/dashboard.png`，确认能看到图片，实际尺寸与屏幕方向相符。
 
 旧 Kindle 的 HTTPS/TLS 支持可能有限，家庭网络建议直接通过 HTTP 获取图片，避免多余重定向、登录页面或证书兼容问题。使用路由器 DHCP 地址保留，避免服务器 IP 改变。
 
@@ -147,7 +147,7 @@ PowerShell 使用 `$env:DASHBOARD_ADMIN_TOKEN='your-random-token'`。令牌请�
 编辑其中的 `config.sh`：
 
 ```sh
-DASHBOARD_URL='http://192.168.1.100:8080/dashboard.png'
+DASHBOARD_URL='http://192.168.1.100:8092/dashboard.png'
 REFRESH_SECONDS=300
 FULL_CLEAR=1
 ```
@@ -192,7 +192,7 @@ sh /mnt/us/extensions/go-kindle/stop.sh
 | `rotation` | 0 | 顺时针 0 / 90 / 180 / 270；90/270 时最终 PNG 宽高互换 |
 | `refresh_seconds` | 300 | 服务器图片生成周期，60–86400 秒 |
 | `weather_refresh_minutes` | 30 | 天气请求周期，10–1440 分钟；获取失败至少等待 60 秒再试，实际随画面周期检查 |
-| `font_path` | 空 | 服务器中文字体文件路径；留空自动查找 |
+| `font_path` | font.ttf | 默认项目根目录字体；相对路径按项目根目录解析，留空自动查找 |
 | `show_weather` | true | 关闭后天气区域显示寄语，也停止请求天气 |
 | `show_lunar` | true | 显示农历与示意月相 |
 | `show_almanac` | true | 显示传统宜忌与下一个节气；关闭后显示寄语 |
@@ -218,7 +218,7 @@ POST /api/refresh      排队重新生成，仍遵循天气缓存周期
 天气离线但本地画面生成成功时 `/healthz` 仍返回 200，检查 `weather_available` / `weather_stale` 可区分天气状况。没有图片或渲染异常时返回 503。
 
 ```bash
-curl -X PUT http://127.0.0.1:8080/api/config \
+curl -X PUT http://127.0.0.1:8092/api/config \
   -H 'Content-Type: application/json' \
   -H 'Authorization: Bearer 你的管理令牌' \
   -d '{"location":"上海 · 静安区","footer":"今天也要好好生活。"}'
@@ -238,7 +238,7 @@ sudo systemctl enable --now go-kindle
 sudo journalctl -u go-kindle -f
 ```
 
-服务会自动创建 `/var/lib/go-kindle`，把配置、缓存与图片放在那里。`/opt/go-kindle` 及虚拟环境需对服务用户可读/可执行。可选环境文件 `/etc/go-kindle.env` 支持 `DASHBOARD_ADMIN_TOKEN=...`、`DASHBOARD_PORT=8080`、`DASHBOARD_HOST=0.0.0.0`、`DASHBOARD_FONT=/path/to/font.ttc`。该示例启用 `ProtectHome=true`，所以不要把项目或字体放在 `/home` 下。
+服务会自动创建 `/var/lib/go-kindle`，把配置、缓存与图片放在那里。`/opt/go-kindle` 及虚拟环境需对服务用户可读/可执行。可选环境文件 `/etc/go-kindle.env` 支持 `DASHBOARD_ADMIN_TOKEN=...`、`DASHBOARD_PORT=8092`、`DASHBOARD_HOST=0.0.0.0`、`DASHBOARD_FONT=/path/to/font.ttc`。该示例启用 `ProtectHome=true`，所以不要把项目或字体放在 `/home` 下。
 
 ## 常见问题
 
