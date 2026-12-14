@@ -55,6 +55,8 @@ python3 -m venv --system-site-packages .venv
 
 若系统 Python 低于 3.10，请先升级系统/Python，或使用下方 Docker 方式。
 
+确认能正常运行后，可按[玩客云开机自启](#玩客云开机自启systemd)将这条命令交给 systemd 管理，退出 SSH 后继续运行，机器重启后自动启动。
+
 ### Windows / macOS / 其他 Python 环境
 
 ```bash
@@ -226,19 +228,162 @@ curl -X PUT http://127.0.0.1:8092/api/config \
 
 未设置令牌时可省略 Authorization。非法字段、错误类型、越界坐标等会返回错误，旧配置不会被覆盖。保存配置与生成 PNG 均采用临时文件加原子替换。
 
-## Linux 后台常驻：systemd
+## 玩客云开机自启：systemd
 
-将项目放在 `/opt/go-kindle`，按上方方式在其中创建 `.venv` 并装好依赖与字体，然后：
+适用于使用 systemd 的 Armbian / Debian / Ubuntu。在玩客云的 SSH 终端中操作。以下步骤把已经能运行的 `.venv/bin/python -m dashboard` 注册为系统服务，保留当前项目目录、虚拟环境和 `data/` 下的配置，并继续使用根目录的 `font.ttf`。默认通过 `8092` 端口访问。
+
+### 1. 确认项目目录与启动命令
+
+先进入玩客云上实际的项目目录，例如 `/root/go-kindle` 或 `/opt/go-kindle`，将下面第一行替换为你的路径：
+
+```bash
+cd /你的实际目录/go-kindle
+pwd
+.venv/bin/python -m dashboard
+```
+
+用浏览器访问 `http://玩客云IP:8092/` 确认正常，然后按 **Ctrl+C** 停止前台进程，再安装服务，避免旧进程占用端口。若此前使用 `nohup`、其他终端或 Docker 启动过同一端口的服务，也应先停止对应实例。
+
+systemd 不会执行终端里的 `source .venv/bin/activate`，所以服务中使用虚拟环境 Python 的**绝对路径**，并设置 `WorkingDirectory`，确保 `-m dashboard` 能找到项目模块，数据写入同一个 `data/` 目录。
+
+### 2. 在当前项目目录生成服务文件
+
+保持位于上一步的 `go-kindle` 目录，把下面整段复制到同一个终端执行。脚本会记录实际目录和当前用户名；如果当前以 root 登录，服务也以 root 运行。如果希望使用普通用户运行，请以拥有该项目和 `data/` 写入权限的普通用户执行这段命令。
+
+```bash
+DASHBOARD_DIR="$(pwd -P)"
+DASHBOARD_USER="$(id -un)"
+
+sudo tee /etc/systemd/system/go-kindle.service > /dev/null <<EOF
+[Unit]
+Description=go-kindle e-ink dashboard
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=${DASHBOARD_USER}
+WorkingDirectory="${DASHBOARD_DIR}"
+Environment=PYTHONUNBUFFERED=1
+Environment=DASHBOARD_HOST=0.0.0.0
+Environment=DASHBOARD_PORT=8092
+EnvironmentFile=-/etc/go-kindle.env
+ExecStart="${DASHBOARD_DIR}/.venv/bin/python" -m dashboard
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=20
+
+[Install]
+WantedBy=multi-user.target
+EOF
+```
+
+这里 `<<EOF` 会在生成文件时替换目录和用户名。不要给 `EOF` 添加引号，也不要把 `.venv/bin/python` 改成依赖终端 PATH 的 `python`。如果以 root 登录且系统没有 `sudo`，去掉这些命令开头的 `sudo` 即可。
+
+服务文件生成后可查看，确认 `WorkingDirectory` 和 `ExecStart` 对应玩客云上的真实路径：
+
+```bash
+sudo cat /etc/systemd/system/go-kindle.service
+```
+
+### 3. 立即启动并启用开机自启
+
+```bash
+sudo systemctl daemon-reload
+sudo systemctl enable --now go-kindle.service
+sudo systemctl status go-kindle.service --no-pager -l
+```
+
+看到 `Active: active (running)` 表示已在后台运行。`enable --now` 同时启用开机启动并立即启动服务，关闭 SSH 窗口后仍会继续运行。异常退出时，systemd 会在 5 秒后尝试重启。
+
+核对自启与运行状态，再检查 HTTP 服务：
+
+```bash
+systemctl is-enabled go-kindle.service
+systemctl is-active go-kindle.service
+.venv/bin/python -c "import urllib.request; print(urllib.request.urlopen('http://127.0.0.1:8092/healthz', timeout=5).read().decode())"
+```
+
+前两条命令正常应分别输出 `enabled` 和 `active`；健康检查 JSON 中应有 `"ok": true`。浏览器访问 `http://玩客云IP:8092/`，Kindle 的地址填写 `http://玩客云IP:8092/dashboard.png`。
+
+### 4. 日常管理与更新
+
+```bash
+# 查看最近 100 行日志
+sudo journalctl -u go-kindle.service -n 100 --no-pager
+
+# 持续查看日志，按 Ctrl+C 只退出日志查看，不会停止服务
+sudo journalctl -u go-kindle.service -f
+
+# 重启 / 停止 / 启动
+sudo systemctl restart go-kindle.service
+sudo systemctl stop go-kindle.service
+sudo systemctl start go-kindle.service
+
+# 取消开机自启并立即停止
+sudo systemctl disable --now go-kindle.service
+```
+
+更新代码时，进入项目目录执行：
+
+```bash
+git pull --ff-only
+sudo systemctl restart go-kindle.service
+```
+
+如果修改了 `.service` 文件，需要先执行 `sudo systemctl daemon-reload`，再重启服务。只修改网页设置时不需要重启；直接编辑 `data/config.json` 或替换 `font.ttf` 后需重启，使新内容生效。更新依赖时按前面的安装方式更新，32 位 ARM 推荐继续使用系统 Pillow。
+
+### 5. 可选：设置管理令牌与环境变量
+
+前台终端中 `export` 的变量不会自动传给 systemd 服务。需要令牌或自定义监听地址时，可编辑服务会读取的环境文件：
+
+```bash
+sudo touch /etc/go-kindle.env
+sudo chmod 600 /etc/go-kindle.env
+sudo nano /etc/go-kindle.env
+```
+
+示例内容如下，按需填写；不需要写 `export`：
+
+```ini
+DASHBOARD_PORT=8092
+DASHBOARD_HOST=0.0.0.0
+DASHBOARD_ADMIN_TOKEN=replace-with-a-long-random-ascii-token
+```
+
+保存后执行 `sudo systemctl restart go-kindle.service`。该环境文件中的值优先于上面服务文件的 `Environment=` 默认值。字体可直接在网页配置中设置；默认使用项目根目录的 `font.ttf`。
+
+### 服务无法启动时
+
+先运行 `sudo journalctl -u go-kindle.service -n 100 --no-pager` 查看具体原因：
+
+| 提示或现象 | 检查方法 |
+| --- | --- |
+| `Address already in use` / 端口被占用 | 停止之前手动启动或 Docker 中的实例；可用 `sudo ss -ltnp 'sport = :8092'` 查占用 |
+| `203/EXEC` | 确认 `ExecStart` 中的虚拟环境 Python 存在、可执行，且虚拟环境是在这台 Linux 机器上创建的 |
+| `200/CHDIR` | 确认 `WorkingDirectory` 存在，服务用户可以进入该目录 |
+| `Permission denied` | 确认服务用户可读取项目与字体，并可写入项目 `data/` 目录 |
+| `No module named dashboard` | 确认工作目录为包含 `dashboard/` 的项目根目录 |
+| 不断失败后停止重试 | 修复日志中的问题，再执行 `sudo systemctl reset-failed go-kindle.service` 和 `sudo systemctl start go-kindle.service` |
+
+项目目录改变后，需要重新生成服务文件。不要直接移动已有 `.venv`；迁移目录时在新位置重新创建虚拟环境并安装依赖。
+
+### 可选：独立服务用户与标准目录部署
+
+仓库中的 [`deploy/go-kindle.service`](deploy/go-kindle.service) 是另一种部署方式：固定项目路径 `/opt/go-kindle`、独立用户 `kindle-dashboard`、数据目录 `/var/lib/go-kindle`。已经完成上面的当前目录部署时，无需再执行此方案。
+
+如果选择此模板，先将项目放在 `/opt/go-kindle` 并在该目录创建 `.venv`、安装依赖，然后从 `/opt/go-kindle` 执行：
 
 ```bash
 sudo useradd --system --no-create-home --shell /usr/sbin/nologin kindle-dashboard
-sudo cp deploy/go-kindle.service /etc/systemd/system/
+sudo cp deploy/go-kindle.service /etc/systemd/system/go-kindle.service
 sudo systemctl daemon-reload
-sudo systemctl enable --now go-kindle
-sudo journalctl -u go-kindle -f
+sudo systemctl enable --now go-kindle.service
 ```
 
-服务会自动创建 `/var/lib/go-kindle`，把配置、缓存与图片放在那里。`/opt/go-kindle` 及虚拟环境需对服务用户可读/可执行。可选环境文件 `/etc/go-kindle.env` 支持 `DASHBOARD_ADMIN_TOKEN=...`、`DASHBOARD_PORT=8092`、`DASHBOARD_HOST=0.0.0.0`、`DASHBOARD_FONT=/path/to/font.ttc`。该示例启用 `ProtectHome=true`，所以不要把项目或字体放在 `/home` 下。
+此模板使用 `StateDirectory=go-kindle` 自动创建 `/var/lib/go-kindle`，**不会自动读取或迁移项目 `data/` 中的旧配置**。如需保留旧设置，停服后将旧 `data/config.json` 复制到 `/var/lib/go-kindle/config.json`，并将其所有者设为 `kindle-dashboard:kindle-dashboard`，再启动服务。字体仍默认读取 `/opt/go-kindle/font.ttf`。
+
+`/opt/go-kindle` 和虚拟环境需对服务用户可读/可执行。此模板同样读取 `/etc/go-kindle.env`，并启用了 `ProtectHome=true`，因此项目、虚拟环境和字体应放在 `/opt/go-kindle` 等服务可访问的目录中。
 
 ## 常见问题
 
