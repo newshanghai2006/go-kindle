@@ -1,0 +1,24 @@
+[Unit]
+Description=go-kindle e-ink dashboard
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=kindle-dashboard
+Group=kindle-dashboard
+WorkingDirectory=/opt/go-kindle
+Environment=PYTHONUNBUFFERED=1
+EnvironmentFile=-/etc/go-kindle.env
+ExecStart=/opt/go-kindle/.venv/bin/python -m dashboard --config /var/lib/go-kindle/config.json --data-dir /var/lib/go-kindle
+StateDirectory=go-kindle
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/go-kindle
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,8 @@
+{
+  "name": "go-kindle",
+  "priority": 0,
+  "items": [
+    {"name": "Start dashboard", "action": "sh /mnt/us/extensions/go-kindle/start.sh"},
+    {"name": "Stop dashboard", "action": "sh /mnt/us/extensions/go-kindle/stop.sh"}
+  ]
+}

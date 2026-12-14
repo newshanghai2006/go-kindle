@@ -1,0 +1,13 @@
+services:
+  go-kindle:
+    build: .
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    environment:
+      DASHBOARD_ADMIN_TOKEN: ${DASHBOARD_ADMIN_TOKEN:-}
+    volumes:
+      - dashboard-data:/app/data
+
+volumes:
+  dashboard-data:
