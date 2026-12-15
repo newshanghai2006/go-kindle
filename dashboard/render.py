@@ -11,6 +11,7 @@ from lunar_python import Solar
 from PIL import Image, ImageDraw, ImageFont
 
 from .layouts import draw_note_layout
+from .original_layouts import ORIGINAL_LAYOUTS
 from .weather import weather_name
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
@@ -266,6 +267,8 @@ def render(config: dict, weather: dict, now: datetime, battery: dict | None = No
     template = config.get("template", "classic")
     if template == "classic":
         draw_classic(c, config, weather, now, lunar)
+    elif template in ORIGINAL_LAYOUTS:
+        ORIGINAL_LAYOUTS[template](c, config, weather, now, lunar, battery, battery_label(battery))
     else:
         draw_note_layout(c, config, weather, now, lunar, battery, battery_label(battery))
     c.rule(766, width=1)

@@ -113,18 +113,21 @@ def lunar_year(lunar):
     return lunar.getYearInGanZhi() + "年 " + lunar.getYearShengXiao()
 
 
-def notes(c, box, message, *, card=False, size=68):
+def notes(c, box, message, *, card=False, size=68, inverted=False, heading=True):
     x, y, right, bottom = box
     if card:
-        c.draw.rounded_rectangle(box, radius=10, outline=0, width=2)
+        c.draw.rounded_rectangle(box, radius=10, outline=0, width=2, fill=0 if inverted else None)
+    foreground = 255 if inverted else 0
     x, right = x + 15, right - 15
-    c.text(x, y + 14, "留言条", 28)
-    c.rule(y + 53, x, right, width=1)
+    if heading:
+        c.text(x, y + 14, "留言条", 28, fill=foreground)
+        c.draw.line((x, y + 53, right, y + 53), fill=foreground)
     if not message.strip():
         return
     paragraphs = message.replace("\r\n", "\n").replace("\r", "\n").split("\n")
     width = right - x
-    available = bottom - y - 67
+    text_top = y + (67 if heading else 4)
+    available = bottom - text_top
     # Keep short handwritten lines together if a modest size reduction fits them.
     smallest = max(12, round(size * 0.7))
     for candidate in range(size, smallest - 1, -1):
@@ -150,9 +153,9 @@ def notes(c, box, message, *, card=False, size=68):
     visible = lines[:max_lines]
     if len(lines) > max_lines:
         visible[-1] += "…"
-    top = y + 67 + max(0, (available - len(visible) * step) // 3)
+    top = text_top + max(0, (available - len(visible) * step) // 3)
     for i, line in enumerate(visible):
-        c.text(x, top + i * step, line, font_size, max_width=width)
+        c.text(x, top + i * step, line, font_size, fill=foreground, max_width=width)
 
 
 SEGMENTS = ("abcdef", "bc", "abdeg", "abcdg", "bcfg", "acdfg", "acdefg", "abc", "abcdefg", "abcdfg")

@@ -10,7 +10,7 @@ from datetime import date
 from pathlib import Path
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-TEMPLATES = ("classic", "centered", "split", "cards", "focus")
+TEMPLATES = ("classic", "centered", "split", "cards", "focus", "gazette", "dial", "ink")
 
 DEFAULTS = {
     "location": "上海 · 静安区", "latitude": 31.229, "longitude": 121.448,
