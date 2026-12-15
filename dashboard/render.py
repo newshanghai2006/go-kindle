@@ -10,6 +10,7 @@ from pathlib import Path
 from lunar_python import Solar
 from PIL import Image, ImageDraw, ImageFont
 
+from .grayscale_layouts import GRAYSCALE_LAYOUTS
 from .layouts import draw_note_layout
 from .original_layouts import ORIGINAL_LAYOUTS
 from .weather import weather_name
@@ -267,6 +268,8 @@ def render(config: dict, weather: dict, now: datetime, battery: dict | None = No
     template = config.get("template", "classic")
     if template == "classic":
         draw_classic(c, config, weather, now, lunar)
+    elif template in GRAYSCALE_LAYOUTS:
+        GRAYSCALE_LAYOUTS[template](c, config, weather, now, lunar, battery_label(battery))
     elif template in ORIGINAL_LAYOUTS:
         ORIGINAL_LAYOUTS[template](c, config, weather, now, lunar, battery, battery_label(battery))
     else:
@@ -286,8 +289,12 @@ def render(config: dict, weather: dict, now: datetime, battery: dict | None = No
     image = c.image.resize((config["width"], config["height"]), Image.Resampling.LANCZOS)
     if config["rotation"]:
         image = image.rotate(-config["rotation"], expand=True)
-    # Old eips implementations are happiest with an 8-bit grayscale PNG.
-    image = image.point(lambda value: 255 if value >= 160 else 0).convert("L")
+    # Keep the PNG in 8-bit grayscale mode for eips. New layouts use 16
+    # evenly spaced levels, and the earlier layouts retain their binary output.
+    if template in GRAYSCALE_LAYOUTS:
+        image = image.point([round(value / 17) * 17 for value in range(256)])
+    else:
+        image = image.point(lambda value: 255 if value >= 160 else 0)
     output = io.BytesIO()
     image.save(output, format="PNG", optimize=True)
     return output.getvalue()

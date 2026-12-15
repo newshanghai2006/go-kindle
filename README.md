@@ -13,7 +13,7 @@
 - 时钟、公历、星期、农历、示意月相与本月日历。
 - 当前天气、最高/最低温、体感、湿度、风速、日落，以及约未来 14 小时的气温与降雨概率。
 - 降雨提示、传统宜忌、下一个节气、自定义日期倒计时、年度进度。
-- 网页选择八种看板模板，编辑并预览留言，同时可设置地点、天气、刷新间隔、尺寸和旋转。
+- 网页选择十二种看板模板，编辑并预览留言和日报报头，同时可设置地点、天气、刷新间隔、尺寸和旋转。
 - 断网使用上次天气缓存，并标注缓存观测时间；从未获取过天气时明确显示离线，日期和农历正常工作。
 - 直接运行、systemd 或 Docker 部署；KUAL 菜单启动与停止显示。
 - Kindle 自动上报电量与充电状态，显示在看板右下角；未知或过期的电量明确标注。
@@ -181,7 +181,7 @@ sh /mnt/us/extensions/go-kindle/stop.sh
 - 如需分钟级显示，将网页画面间隔和 `config.sh` 都设为 `60`，天气周期仍可保持 30 分钟。频繁刷屏、持续 Wi-Fi 与保持唤醒会增加耗电。
 - 下载超时、HTTP 错误、空文件或非 PNG 响应会保留上次画面；下一轮自动重试。
 - 默认每次成功下载后先 `eips -c` 清屏，再 `eips -g` 显示，以减少残影；可设 `FULL_CLEAR=0` 减少闪烁，但是否局部刷新由设备固件决定。
-- 图片经过 PNG 文件头检查；仍需固件支持该 PNG 尺寸/编码。输出为仅含黑白像素的 **8 位灰度 PNG**，避免调色板/透明通道问题。
+- 图片经过 PNG 文件头检查，使用 **8 位灰度 PNG**。原有模板使用黑白两级，新灰度模板使用 16 级灰阶，实际显示效果取决于设备屏幕和刷新模式。
 
 日志在 `/mnt/us/extensions/go-kindle/dashboard.log`，仅异常时写入详细信息。`frame.png` 是最近下载的图片；`run.lock/pid` 记录进程。
 
@@ -224,7 +224,7 @@ cat /mnt/us/extensions/go-kindle/dashboard.log
 
 ## 模板与留言
 
-在设置页的「显示模板」里点击缩略图，输入留言，再点「预览模板和留言」。预览使用服务器已保存的地点、尺寸、字体和模块开关。点击「保存并生成」后，Kindle 会在下次下载图片时显示新模板。
+在设置页的「显示模板」里点击缩略图，输入留言，再点「预览看板」。选择「桌上日报」时可以编辑「日报报头」，留空时显示「家庭看板」。预览使用服务器已保存的地点、尺寸、字体和模块开关。点击「保存并生成」后，Kindle 会在下次下载图片时显示新模板。
 
 | 经典看板 | 居中大钟 | 分栏数码钟 | 双留言卡 | 右侧大钟 |
 | --- | --- | --- | --- | --- |
@@ -236,7 +236,12 @@ cat /mnt/us/extensions/go-kindle/dashboard.log
 | ![桌上日报](dashboard/static/templates/gazette.png) | ![留白表盘](dashboard/static/templates/dial.png) | ![黑白便签](dashboard/static/templates/ink.png) |
 | 报头、七日高低温曲线、节气和年度进度 | 指针时钟、三日天气和简短留言 | 白字黑底的大便签，下方排列七日天气 |
 
-七款留言模板都支持多行文字、天气预报、农历和 Kindle 电量。留言区域会根据可用空间缩小字号和换行。双留言卡的第二条留言显示在右侧卡片，切换模板时会保留其内容。经典看板关闭天气、宜忌或年度进度后，相应位置显示留言。各版式都可设置常驻的页脚短句。缩略图使用演示数据，实际画面使用服务器获取的预报与 Kindle 上报的电量。
+| 雾窗时钟 | 天气色带 | 日历拼贴 | 夜读时钟 |
+| --- | --- | --- | --- |
+| ![雾窗时钟](dashboard/static/templates/mist.png) | ![天气色带](dashboard/static/templates/weather_band.png) | ![日历拼贴](dashboard/static/templates/calendar_tiles.png) | ![夜读时钟](dashboard/static/templates/night.png) |
+| 渐层大钟、五日天气和浅灰留言卡 | 用横条对比七日高低温范围 | 突出当天日期，搭配整月日历和四日天气 | 深灰底、白字时钟和三日天气 |
+
+各款留言模板都支持多行文字、天气预报、农历和 Kindle 电量。留言区域会根据可用空间缩小字号和换行。双留言卡的第二条留言显示在右侧卡片，切换模板时会保留其内容。经典看板关闭天气、宜忌或年度进度后，相应位置显示留言。各版式都可设置常驻的页脚短句。缩略图使用演示数据，实际画面使用服务器获取的预报与 Kindle 上报的电量。
 
 已经部署的玩客云可更新服务器代码并重启 `go-kindle.service`。新版继续向 Kindle 提供原来的 `/dashboard.png` 地址，现有配置首次启动时默认选中经典看板。
 
@@ -260,7 +265,8 @@ cat /mnt/us/extensions/go-kindle/dashboard.log
 | `show_year_progress` | true | 控制经典版和桌上日报的年度进度 |
 | `countdown_title` | 新年 | 自定义倒计时名称 |
 | `countdown_date` | 空 | `YYYY-MM-DD`；空表示下一年元旦；过去日期显示“天前” |
-| `template` | classic | `classic`、`centered`、`split`、`cards`、`focus`、`gazette`、`dial`、`ink` |
+| `template` | classic | `classic`、`centered`、`split`、`cards`、`focus`、`gazette`、`dial`、`ink`、`mist`、`weather_band`、`calendar_tiles`、`night` |
+| `gazette_title` | 家庭看板 | 桌上日报的报头，最多 24 个字符，留空时使用默认文字 |
 | `message` | 保持好奇，认真生活。 | 主留言，支持换行，最多 120 字符。经典版用作模块关闭时的寄语 |
 | `message_secondary` | 空 | 双留言卡的右侧留言，支持换行，最多 120 字符 |
 | `footer` | 今日事，今日毕。 | 位于电量左侧的页脚短句，长内容自动缩小/截断 |
@@ -275,7 +281,7 @@ GET  /dashboard.png    最近生成的图片，支持 ETag / If-None-Match
 GET  /healthz          渲染与天气状态；有可用画面且渲染正常时返回 200
 GET  /api/config       当前配置
 PUT  /api/config       局部更新 JSON 配置，并排队生成
-POST /api/preview      用模板和留言草稿生成 PNG，当前配置与 Kindle 图片不受影响
+POST /api/preview      用模板、报头和留言草稿生成 PNG
 POST /api/refresh      排队重新生成，仍遵循天气缓存周期
 POST /api/battery      上报电量与充电状态，并完成图片生成
 ```
@@ -291,7 +297,7 @@ curl -X PUT http://127.0.0.1:8092/api/config \
 
 未设置令牌时可省略 Authorization。非法字段、错误类型、越界坐标等会返回错误，旧配置不会被覆盖。保存配置与生成 PNG 均采用临时文件加原子替换。
 
-预览接口接收 `template`、`message`、`message_secondary` 中需要预览的字段。配置管理令牌后，预览也需要携带令牌。预览使用天气缓存，首次切换到七日预报模板并保存时，服务器会在正常刷新中补齐预报数据。
+预览接口接收 `template`、`gazette_title`、`message`、`message_secondary` 中需要预览的字段。配置管理令牌后，预览也需要携带令牌。预览使用天气缓存，首次切换到预报模板并保存时，服务器会在正常刷新中补齐预报数据。
 
 电量接口同样使用可选的 `Authorization: Bearer ...`，JSON 内容为 `{"percent":78,"charging":true}`：`percent` 必须是 0–100 的整数；`charging` 可为布尔值或 `null`，也可省略。此处的 78 仅是协议示例，Kindle 脚本上报实际读数。响应成功时新图片已包含本次上报；该接口不会主动请求天气数据。
 

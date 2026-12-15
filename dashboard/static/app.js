@@ -43,6 +43,7 @@ async function load() {
 function updateTemplateHint() {
   const template = templateInput.value;
   document.querySelector("#secondary-note").hidden = template !== "cards";
+  document.querySelector("#gazette-heading").hidden = template !== "gazette";
   document.querySelector("#template-hint").textContent = template === "classic"
     ? "经典模板在关闭相应模块后显示留言，也可用页脚短句常驻显示。"
     : template === "cards"
@@ -71,6 +72,7 @@ draftButton.addEventListener("click", async () => {
   try {
     const body = {
       template: templateInput.value,
+      gazette_title: form.elements.namedItem("gazette_title").value,
       message: form.elements.namedItem("message").value,
       message_secondary: form.elements.namedItem("message_secondary").value,
     };

@@ -19,7 +19,7 @@ from .weather import WeatherClient
 LOG = logging.getLogger(__name__)
 STATIC = Path(__file__).parent / "static"
 TEMPLATE_IMAGES = {f"/templates/{name}.png": STATIC / "templates" / f"{name}.png" for name in TEMPLATES}
-PREVIEW_FIELDS = {"template", "message", "message_secondary"}
+PREVIEW_FIELDS = {"template", "message", "message_secondary", "gazette_title"}
 
 
 class Dashboard:
@@ -81,7 +81,7 @@ class Dashboard:
 
     def preview(self, draft):
         if not isinstance(draft, dict) or set(draft) - PREVIEW_FIELDS:
-            raise ValueError("预览只接受模板与留言字段")
+            raise ValueError("预览只接受模板、报头与留言字段")
         config = validate({**self.config.snapshot(), **draft})
         now = datetime.now(ZoneInfo(config["timezone"]))
         with self.render_lock:

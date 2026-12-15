@@ -11,10 +11,10 @@ def forecast_days(weather, now):
             for day in (now.date() + timedelta(days=i) for i in range(7))]
 
 
-def weather_icon(c, x, y, code, size):
+def weather_icon(c, x, y, code, size, *, background=255, foreground=0):
     """Draw the WMO symbol inside a square, scalable for the forecast rows."""
     if code is None:
-        c.text(x + size / 2, y + size / 3, "–", max(12, size // 2), anchor="mt")
+        c.text(x + size / 2, y + size / 3, "–", max(12, size // 2), fill=foreground, anchor="mt")
         return
 
     scale = size / 48
@@ -28,23 +28,23 @@ def weather_icon(c, x, y, code, size):
         center_x, center_y = (24, 24) if code == 0 else (32, 17)
         radius = 11 if code == 0 else 8
         c.draw.ellipse(box((center_x-radius, center_y-radius, center_x+radius, center_y+radius)),
-                       outline=0, width=stroke)
+                       outline=foreground, width=stroke)
         for step in range(8):
             angle = step * pi / 4
             c.draw.line(box((center_x + (radius+4)*cos(angle), center_y + (radius+4)*sin(angle),
                              center_x + (radius+8)*cos(angle), center_y + (radius+8)*sin(angle))),
-                        fill=0, width=stroke)
+                        fill=foreground, width=stroke)
         if code == 0:
             return
     cloud = (6, 23, 42, 35) if code >= 45 else (6, 25, 42, 38)
-    c.draw.rounded_rectangle(box(cloud), radius=6*scale, fill=255, outline=0, width=stroke)
-    c.draw.ellipse(box((13, 14, 33, 34)), fill=255, outline=0, width=stroke)
-    c.draw.rectangle(box((12, 26, 35, cloud[3]-3)), fill=255)
+    c.draw.rounded_rectangle(box(cloud), radius=6*scale, fill=background, outline=foreground, width=stroke)
+    c.draw.ellipse(box((13, 14, 33, 34)), fill=background, outline=foreground, width=stroke)
+    c.draw.rectangle(box((12, 26, 35, cloud[3]-3)), fill=background)
     if code >= 51:
         for drop in (14, 24, 34):
-            c.draw.line(box((drop, 39, drop-3, 45)), fill=0, width=stroke)
+            c.draw.line(box((drop, 39, drop-3, 45)), fill=foreground, width=stroke)
     elif code >= 45:
-        c.draw.line(box((9, 41, 39, 41)), fill=0, width=stroke)
+        c.draw.line(box((9, 41, 39, 41)), fill=foreground, width=stroke)
 
 
 def battery_icon(c, x, y, battery):

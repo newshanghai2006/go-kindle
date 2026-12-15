@@ -1,6 +1,7 @@
 from datetime import date
 from math import cos, pi, sin
 
+from .config import DEFAULT_GAZETTE_TITLE
 from .layouts import battery_icon, forecast_days, forecast_title, lunar_line, notes, temperatures, weather_icon
 from .weather import weather_name
 
@@ -55,7 +56,7 @@ def forecast_chart(c, weather, now):
 
 
 def gazette(c, config, weather, now, lunar, battery, power):
-    c.text(32, 28, "桌上日报", 58, max_width=350)
+    c.text(32, 28, config.get("gazette_title", DEFAULT_GAZETTE_TITLE), 58, max_width=350)
     c.text(568, 33, config["location"], 17, max_width=175, anchor="rt")
     c.text(568, 65, power, 18, anchor="rt")
     c.rule(105, width=4)

@@ -10,7 +10,11 @@ from datetime import date
 from pathlib import Path
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-TEMPLATES = ("classic", "centered", "split", "cards", "focus", "gazette", "dial", "ink")
+TEMPLATES = (
+    "classic", "centered", "split", "cards", "focus", "gazette", "dial", "ink",
+    "mist", "weather_band", "calendar_tiles", "night",
+)
+DEFAULT_GAZETTE_TITLE = "家庭看板"
 
 DEFAULTS = {
     "location": "上海 · 静安区", "latitude": 31.229, "longitude": 121.448,
@@ -18,7 +22,8 @@ DEFAULTS = {
     "refresh_seconds": 300, "weather_refresh_minutes": 30, "font_path": "font.ttf",
     "show_weather": True, "show_lunar": True, "show_almanac": True,
     "show_year_progress": True, "countdown_title": "新年", "countdown_date": "",
-    "template": "classic", "message": "保持好奇，认真生活。", "message_secondary": "",
+    "template": "classic", "gazette_title": DEFAULT_GAZETTE_TITLE,
+    "message": "保持好奇，认真生活。", "message_secondary": "",
     "footer": "今日事，今日毕。",
 }
 
@@ -70,6 +75,10 @@ def validate(values: dict) -> dict:
         raise ValueError("rotation 只支持 0、90、180、270")
     if result["template"] not in TEMPLATES:
         raise ValueError("不支持此显示模板")
+    title = result["gazette_title"].strip()
+    if len(title) > 24 or len(title.splitlines()) > 1:
+        raise ValueError("报头需为一行，最多 24 个字符")
+    result["gazette_title"] = title or DEFAULT_GAZETTE_TITLE
     try:
         ZoneInfo(result["timezone"])
     except (ZoneInfoNotFoundError, ValueError):
