@@ -4,7 +4,7 @@ import json
 import logging
 import math
 import time
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
@@ -34,6 +34,13 @@ def valid_data(data) -> bool:
             if datetime.fromisoformat(point["time"]).tzinfo is None:
                 return False
             if not number(point["temperature"]) or not (point["rain"] is None or number(point["rain"])):
+                return False
+        days = data.get("daily", [])
+        if not isinstance(days, list) or len(days) > 7:
+            return False
+        for day in days:
+            date.fromisoformat(day["date"])
+            if any(day[key] is not None and not number(day[key]) for key in ("high", "low", "code")):
                 return False
         return True
     except (KeyError, ValueError, TypeError, OverflowError):
@@ -83,6 +90,13 @@ def normalize(raw: dict, now: datetime) -> dict:
         "wind": current["wind_speed_10m"], "high": daily["temperature_2m_max"][0],
         "low": daily["temperature_2m_min"][0], "sunset": daily["sunset"][0],
         "observed_at": current["time"], "hourly": points,
+        "daily": [
+            {"date": stamp, "high": high, "low": low, "code": code}
+            for stamp, high, low, code in zip(
+                daily.get("time", []), daily["temperature_2m_max"], daily["temperature_2m_min"],
+                daily.get("weather_code", []),
+            )
+        ],
     }
 
 
@@ -110,12 +124,13 @@ class WeatherClient:
         age = time.time() - self.cache.get("fetched_at", 0) if same else float("inf")
         ttl = config["weather_refresh_minutes"] * 60
         error = None
-        if fetch and age >= ttl and time.monotonic() >= self.retry_after:
+        needs_week = config.get("template", "classic") != "classic" and not (self.cache.get("data") or {}).get("daily")
+        if fetch and (age >= ttl or needs_week) and time.monotonic() >= self.retry_after:
             params = {
-                "latitude": key[0], "longitude": key[1], "timezone": key[2], "forecast_days": 3,
+                "latitude": key[0], "longitude": key[1], "timezone": key[2], "forecast_days": 7,
                 "current": "temperature_2m,relative_humidity_2m,apparent_temperature,weather_code,wind_speed_10m",
                 "hourly": "temperature_2m,precipitation_probability",
-                "daily": "temperature_2m_max,temperature_2m_min,sunset", "wind_speed_unit": "kmh",
+                "daily": "temperature_2m_max,temperature_2m_min,sunset,weather_code", "wind_speed_unit": "kmh",
             }
             try:
                 request = Request(ENDPOINT + "?" + urlencode(params), headers={"User-Agent": "go-kindle/0.1"})
@@ -144,6 +159,9 @@ def demo_weather(now: datetime) -> dict:
         "temperature": 18, "humidity": 68, "feels_like": 17, "code": 2, "wind": 9,
         "high": 21, "low": 14, "sunset": now.replace(hour=17, minute=20).isoformat(),
         "observed_at": now.isoformat(),
+        "daily": [{"date": (now.date() + timedelta(days=i)).isoformat(), "high": high, "low": low, "code": code}
+                  for i, (high, low, code) in enumerate([(21, 14, 2), (19, 12, 3), (17, 11, 61),
+                                                       (18, 10, 0), (21, 13, 1), (22, 14, 2), (23, 15, 0)])],
         "hourly": [{"time": (start + timedelta(hours=i * 2)).isoformat(),
                     "temperature": temperature, "rain": rain}
                    for i, (temperature, rain) in enumerate(zip([18, 17, 16, 15, 14, 15, 17, 19], [60, 35, 15, 5, 5, 10, 15, 20]))],

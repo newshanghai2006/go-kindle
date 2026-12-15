@@ -182,6 +182,25 @@ class ServerTests(unittest.TestCase):
         with self.request("/api/config") as response:
             self.assertEqual(json.load(response)["width"], 600)
 
+    def test_preview_does_not_replace_the_kindle_image(self):
+        draft = {"template": "cards", "message": "第一条\n另起一行", "message_secondary": "第二条"}
+        original, _ = self.dashboard.snapshot()
+        with self.request("/api/preview", "POST", draft) as response:
+            self.assertEqual(response.headers.get_content_type(), "image/png")
+            preview = response.read()
+        self.assertNotEqual(preview, original)
+        self.assertEqual(self.dashboard.config.snapshot()["template"], "classic")
+        self.assertEqual(self.dashboard.snapshot()[0], original)
+        with self.request("/api/config", "PUT", draft):
+            pass
+        self.dashboard.update(fetch=False)
+        image, status = self.dashboard.snapshot()
+        self.assertEqual(status["template"], "cards")
+        self.assertNotEqual(image, original)
+        with self.request("/api/config") as response:
+            saved = json.load(response)
+        self.assertEqual({key: saved[key] for key in draft}, draft)
+
     def test_save_and_bad_or_cross_origin_requests(self):
         with self.request("/api/config", "PUT", {"footer": "测试保存"}) as response:
             self.assertEqual(response.status, 200)

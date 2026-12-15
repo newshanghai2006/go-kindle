@@ -10,13 +10,16 @@ from datetime import date
 from pathlib import Path
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
+TEMPLATES = ("classic", "centered", "split", "cards", "focus")
+
 DEFAULTS = {
     "location": "上海 · 静安区", "latitude": 31.229, "longitude": 121.448,
     "timezone": "Asia/Shanghai", "width": 600, "height": 800, "rotation": 0,
     "refresh_seconds": 300, "weather_refresh_minutes": 30, "font_path": "font.ttf",
     "show_weather": True, "show_lunar": True, "show_almanac": True,
     "show_year_progress": True, "countdown_title": "新年", "countdown_date": "",
-    "message": "保持好奇，认真生活。", "footer": "今日事，今日毕。",
+    "template": "classic", "message": "保持好奇，认真生活。", "message_secondary": "",
+    "footer": "今日事，今日毕。",
 }
 
 
@@ -65,6 +68,8 @@ def validate(values: dict) -> dict:
             raise ValueError(f"{key} 范围为 {low}–{high}")
     if result["rotation"] not in (0, 90, 180, 270):
         raise ValueError("rotation 只支持 0、90、180、270")
+    if result["template"] not in TEMPLATES:
+        raise ValueError("不支持此显示模板")
     try:
         ZoneInfo(result["timezone"])
     except (ZoneInfoNotFoundError, ValueError):

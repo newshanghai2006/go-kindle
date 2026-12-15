@@ -10,6 +10,7 @@ from pathlib import Path
 from lunar_python import Solar
 from PIL import Image, ImageDraw, ImageFont
 
+from .layouts import draw_note_layout
 from .weather import weather_name
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
@@ -49,7 +50,7 @@ class Canvas:
             self.fonts[size] = ImageFont.truetype(self.font_path, size)
         return self.fonts[size]
 
-    def text(self, x, y, text, size=18, fill=0, max_width=None):
+    def text(self, x, y, text, size=18, fill=0, max_width=None, anchor="lt"):
         text = " ".join(str(text).splitlines())
         font = self.font(size)
         if max_width:
@@ -58,7 +59,7 @@ class Canvas:
                 font = self.font(size)
             while text and self.draw.textlength(text, font=font) > max_width:
                 text = text[:-2] + "…" if len(text) > 1 else ""
-        self.draw.text((x, y), text, font=font, fill=fill, anchor="lt")
+        self.draw.text((x, y), text, font=font, fill=fill, anchor=anchor)
 
     def rule(self, y, x1=32, x2=568, width=2):
         self.draw.line((x1, y, x2, y), fill=0, width=width)
@@ -181,9 +182,7 @@ def battery_label(battery: dict | None) -> str:
     return f'{prefix} {battery["percent"]}%'
 
 
-def render(config: dict, weather: dict, now: datetime, battery: dict | None = None) -> bytes:
-    c = Canvas(find_font(config["font_path"]))
-    lunar = Solar.fromYmd(now.year, now.month, now.day).getLunar()
+def draw_classic(c, config, weather, now, lunar):
     c.text(32, 28, now.strftime("%Y年%m月%d日"), 18)
     c.text(316, 29, "星期" + "一二三四五六日"[now.weekday()] + " · " + config["location"], 17, max_width=252)
     c.rule(55, width=3)
@@ -259,6 +258,16 @@ def render(config: dict, weather: dict, now: datetime, battery: dict | None = No
     else:
         c.section("心语", 685)
         c.text(33, 725, config["message"], 22, max_width=532)
+
+
+def render(config: dict, weather: dict, now: datetime, battery: dict | None = None) -> bytes:
+    c = Canvas(find_font(config["font_path"]))
+    lunar = Solar.fromYmd(now.year, now.month, now.day).getLunar()
+    template = config.get("template", "classic")
+    if template == "classic":
+        draw_classic(c, config, weather, now, lunar)
+    else:
+        draw_note_layout(c, config, weather, now, lunar, battery, battery_label(battery))
     c.rule(766, width=1)
     status = "演示数据" if weather.get("demo") else "缓存天气" if weather.get("stale") and weather.get("data") else "Open-Meteo"
     if not config["show_weather"]:
@@ -267,7 +276,10 @@ def render(config: dict, weather: dict, now: datetime, battery: dict | None = No
         status = "天气离线"
     c.text(32, 780, f'更新 {now:%H:%M} · {status}', 11, max_width=235)
     c.text(285, 779, config["footer"], 12, max_width=176)
-    c.text(478, 779, battery_label(battery), 12, max_width=90)
+    if template == "classic":
+        c.text(478, 779, battery_label(battery), 12, max_width=90)
+    else:
+        c.text(568, 779, config["location"], 12, max_width=100, anchor="rt")
     image = c.image.resize((config["width"], config["height"]), Image.Resampling.LANCZOS)
     if config["rotation"]:
         image = image.rotate(-config["rotation"], expand=True)

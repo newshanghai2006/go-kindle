@@ -13,12 +13,12 @@
 - 时钟、公历、星期、农历、示意月相与本月日历。
 - 当前天气、最高/最低温、体感、湿度、风速、日落，以及约未来 14 小时的气温与降雨概率。
 - 降雨提示、传统宜忌、下一个节气、自定义日期倒计时、年度进度。
-- 网页设置地点名称、坐标、时区、刷新间隔、尺寸、旋转、模块开关、寄语与页脚。
+- 网页选择五种看板模板，编辑并预览留言，同时可设置地点、天气、刷新间隔、尺寸和旋转。
 - 断网使用上次天气缓存，并标注缓存观测时间；从未获取过天气时明确显示离线，日期和农历正常工作。
 - 直接运行、systemd 或 Docker 部署；KUAL 菜单启动与停止显示。
 - Kindle 自动上报电量与充电状态，显示在看板右下角；未知或过期的电量明确标注。
 
-当前是固定版式的可配置看板，暂不提供拖拽排版或个人日历同步。电量上报面向单台 Kindle；农历月相为示意图，宜忌仅作传统文化展示。
+电量上报面向单台 Kindle。经典看板的农历月相为示意图，宜忌仅作传统文化展示。
 
 ## 设备与运行环境
 
@@ -222,6 +222,19 @@ cat /mnt/us/extensions/go-kindle/dashboard.log
 
 若属性与 sysfs 电池接口均不可用，需要按具体固件适配读取方式。若日志显示上报失败，核对服务器是否已更新、`ADMIN_TOKEN` 是否一致，以及 wget 是否支持 `--post-data` / `--header`；也可使用该固件可用的 curl。当前实现已做接口与脚本模拟验证，Kindle 电池接口仍需实机确认。
 
+## 模板与留言
+
+在设置页的「显示模板」里点击缩略图，输入留言，再点「预览模板和留言」。预览使用服务器已保存的地点、尺寸、字体和模块开关。点击「保存并生成」后，Kindle 会在下次下载图片时显示新模板。
+
+| 经典看板 | 居中大钟 | 分栏数码钟 | 双留言卡 | 右侧大钟 |
+| --- | --- | --- | --- | --- |
+| ![经典看板](dashboard/static/templates/classic.png) | ![居中大钟](dashboard/static/templates/centered.png) | ![分栏数码钟](dashboard/static/templates/split.png) | ![双留言卡](dashboard/static/templates/cards.png) | ![右侧大钟](dashboard/static/templates/focus.png) |
+| 原有天气曲线、宜忌、节气、倒计时和年度进度 | 大钟居中，横排天气和大字留言 | 左侧数码钟，右侧七日列表 | 横排天气和两张独立留言卡 | 大日期在左，大钟和电量在右 |
+
+四种留言模板都支持多行文字、七日天气、农历和 Kindle 电量。留言区域会根据文字长度缩小字号和换行。双留言卡的第二条留言只显示在右侧卡片，切换模板时会保留其内容。经典看板沿用原版式，关闭天气、宜忌或年度进度后，相应位置显示留言。各版式都可设置常驻的页脚短句。上方缩略图使用演示天气和电量，实际画面使用服务器获取的预报与 Kindle 上报的电量。
+
+已经部署的玩客云可更新服务器代码并重启 `go-kindle.service`。新版继续向 Kindle 提供原来的 `/dashboard.png` 地址，现有配置首次启动时默认选中经典看板。
+
 ## 定制内容
 
 优先使用网页设置。也可在停服时把 `config.example.json` 复制到 `data/config.json` 后修改并重启；运行期间手动编辑文件不会自动重载，请使用网页/API。字段如下：
@@ -236,16 +249,18 @@ cat /mnt/us/extensions/go-kindle/dashboard.log
 | `refresh_seconds` | 300 | 服务器图片生成周期，60–86400 秒 |
 | `weather_refresh_minutes` | 30 | 天气请求周期，10–1440 分钟；获取失败至少等待 60 秒再试，实际随画面周期检查 |
 | `font_path` | font.ttf | 默认项目根目录字体；相对路径按项目根目录解析，留空自动查找 |
-| `show_weather` | true | 关闭后天气区域显示寄语，也停止请求天气 |
+| `show_weather` | true | 控制天气预报和天气请求。关闭后经典版天气区显示留言，其他版式标注天气已关闭 |
 | `show_lunar` | true | 显示农历与示意月相 |
 | `show_almanac` | true | 显示传统宜忌与下一个节气；关闭后显示寄语 |
 | `show_year_progress` | true | 显示年度进度；关闭后显示寄语 |
 | `countdown_title` | 新年 | 自定义倒计时名称 |
 | `countdown_date` | 空 | `YYYY-MM-DD`；空表示下一年元旦；过去日期显示“天前” |
-| `message` | 保持好奇，认真生活。 | 关闭相应模块时使用的寄语，最多 120 字符 |
+| `template` | classic | `classic`、`centered`、`split`、`cards`、`focus` |
+| `message` | 保持好奇，认真生活。 | 主留言，支持换行，最多 120 字符。经典版用作模块关闭时的寄语 |
+| `message_secondary` | 空 | 双留言卡的右侧留言，支持换行，最多 120 字符 |
 | `footer` | 今日事，今日毕。 | 位于电量左侧的页脚短句，长内容自动缩小/截断 |
 
-版式代码位于 [`dashboard/render.py`](dashboard/render.py)，采用 Pillow 直接绘图，无浏览器或图形桌面依赖。扩展新模块可在这里修改。短句与宜忌会根据可用空间缩小或截断，并非所有 120 字符都能完整展示在一个小区域。
+经典版式位于 [`dashboard/render.py`](dashboard/render.py)，四种留言版式位于 [`dashboard/layouts.py`](dashboard/layouts.py)。服务器使用 Pillow 生成图片。短句与宜忌会根据可用空间缩小或截断。
 
 ### HTTP API
 
@@ -255,6 +270,7 @@ GET  /dashboard.png    最近生成的图片，支持 ETag / If-None-Match
 GET  /healthz          渲染与天气状态；有可用画面且渲染正常时返回 200
 GET  /api/config       当前配置
 PUT  /api/config       局部更新 JSON 配置，并排队生成
+POST /api/preview      用模板和留言草稿生成 PNG，当前配置与 Kindle 图片不受影响
 POST /api/refresh      排队重新生成，仍遵循天气缓存周期
 POST /api/battery      上报电量与充电状态，并完成图片生成
 ```
@@ -269,6 +285,8 @@ curl -X PUT http://127.0.0.1:8092/api/config \
 ```
 
 未设置令牌时可省略 Authorization。非法字段、错误类型、越界坐标等会返回错误，旧配置不会被覆盖。保存配置与生成 PNG 均采用临时文件加原子替换。
+
+预览接口接收 `template`、`message`、`message_secondary` 中需要预览的字段。配置管理令牌后，预览也需要携带令牌。预览使用天气缓存，首次切换到七日预报模板并保存时，服务器会在正常刷新中补齐预报数据。
 
 电量接口同样使用可选的 `Authorization: Bearer ...`，JSON 内容为 `{"percent":78,"charging":true}`：`percent` 必须是 0–100 的整数；`charging` 可为布尔值或 `null`，也可省略。此处的 78 仅是协议示例，Kindle 脚本上报实际读数。响应成功时新图片已包含本次上报；该接口不会主动请求天气数据。
 

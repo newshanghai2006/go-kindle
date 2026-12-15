@@ -12,12 +12,14 @@ from pathlib import Path
 from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo
 
-from .config import ConfigStore, atomic_write
+from .config import TEMPLATES, ConfigStore, atomic_write, validate
 from .render import render
 from .weather import WeatherClient
 
 LOG = logging.getLogger(__name__)
 STATIC = Path(__file__).parent / "static"
+TEMPLATE_IMAGES = {f"/templates/{name}.png": STATIC / "templates" / f"{name}.png" for name in TEMPLATES}
+PREVIEW_FIELDS = {"template", "message", "message_secondary"}
 
 
 class Dashboard:
@@ -69,12 +71,22 @@ class Dashboard:
         with self.lock:
             self.png = png
             self.status = {"rendered_at": now.isoformat(), "error": None,
+                           "template": config["template"],
                            "weather_stale": weather.get("stale", False),
                            "weather_available": bool(weather.get("data")),
                            "weather_fetched_at": weather.get("fetched_at"),
                            "weather_error": weather.get("error"),
                            "width": config["height"] if config["rotation"] in (90, 270) else config["width"],
                            "height": config["width"] if config["rotation"] in (90, 270) else config["height"]}
+
+    def preview(self, draft):
+        if not isinstance(draft, dict) or set(draft) - PREVIEW_FIELDS:
+            raise ValueError("预览只接受模板与留言字段")
+        config = validate({**self.config.snapshot(), **draft})
+        now = datetime.now(ZoneInfo(config["timezone"]))
+        with self.render_lock:
+            weather = self.weather.get(config, now, fetch=False) if config["show_weather"] else {"data": None}
+        return render(config, weather, now, self.battery_snapshot())
 
     def run(self):
         while not self.stop.is_set():
@@ -139,6 +151,8 @@ def make_handler(dashboard: Dashboard, admin_token: str = ""):
                                   "/app.js": ("app.js", "text/javascript; charset=utf-8"),
                                   "/style.css": ("style.css", "text/css; charset=utf-8")}[path]
                 self.reply(200, (STATIC / filename).read_bytes(), mime)
+            elif path in TEMPLATE_IMAGES:
+                self.reply(200, TEMPLATE_IMAGES[path].read_bytes(), "image/png")
             elif path == "/dashboard.png":
                 png, _ = dashboard.snapshot()
                 etag = '"' + hashlib.sha256(png).hexdigest() + '"'
@@ -179,13 +193,15 @@ def make_handler(dashboard: Dashboard, admin_token: str = ""):
 
         def do_POST(self):
             path = urlsplit(self.path).path
-            if path not in ("/api/refresh", "/api/battery"):
+            if path not in ("/api/refresh", "/api/battery", "/api/preview"):
                 return self.json_reply(404, {"error": "不存在的路径"})
             if not self.authorized() or not self.same_origin():
                 return
             if path == "/api/refresh":
                 dashboard.wake.set()
                 return self.json_reply(202, {"message": "刷新已排队"})
+            if path == "/api/preview":
+                return self.preview_image()
             if self.headers.get_content_type() != "application/json":
                 return self.json_reply(415, {"error": "请发送 application/json"})
             try:
@@ -200,6 +216,22 @@ def make_handler(dashboard: Dashboard, admin_token: str = ""):
             except Exception:
                 LOG.exception("电量更新失败，保留上一张图片")
                 self.json_reply(500, {"error": "电量画面更新失败，请查看服务器日志"})
+
+        def preview_image(self):
+            if self.headers.get_content_type() != "application/json":
+                return self.json_reply(415, {"error": "请发送 application/json"})
+            try:
+                size = int(self.headers.get("Content-Length", "0"))
+                if not 1 <= size <= 8192:
+                    return self.json_reply(413, {"error": "预览内容应为 1–8192 字节"})
+                draft = json.loads(self.rfile.read(size))
+                png = dashboard.preview(draft)
+            except ValueError as exc:
+                return self.json_reply(400, {"error": str(exc)})
+            except (OSError, RuntimeError):
+                LOG.exception("预览生成失败")
+                return self.json_reply(500, {"error": "预览生成失败，请查看服务器日志"})
+            self.reply(200, png, "image/png")
 
     return Handler
 

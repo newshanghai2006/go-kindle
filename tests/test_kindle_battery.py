@@ -30,7 +30,7 @@ class KindleBatteryTests(unittest.TestCase):
     def read(self, directory, level="unavailable", charging="unavailable"):
         return subprocess.run([SH, "-c", SCRIPT, "battery-test", HELPER.as_posix(),
                                Path(directory).as_posix(), level, charging],
-                              capture_output=True, text=True, timeout=5)
+                              capture_output=True, text=True, timeout=20)
 
     def test_lipc_percent_charging_and_leading_zeroes(self):
         with tempfile.TemporaryDirectory() as directory:

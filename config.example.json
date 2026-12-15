@@ -15,6 +15,8 @@
   "show_year_progress": true,
   "countdown_title": "新年",
   "countdown_date": "",
+  "template": "classic",
   "message": "保持好奇，认真生活。",
+  "message_secondary": "",
   "footer": "今日事，今日毕。"
 }
