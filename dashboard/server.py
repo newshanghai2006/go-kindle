@@ -146,10 +146,11 @@ def make_handler(dashboard: Dashboard, admin_token: str = ""):
 
         def do_GET(self):
             path = urlsplit(self.path).path
-            if path in ("/", "/app.js", "/style.css"):
+            if path in ("/", "/app.js", "/style.css", "/favicon.ico"):
                 filename, mime = {"/": ("index.html", "text/html; charset=utf-8"),
                                   "/app.js": ("app.js", "text/javascript; charset=utf-8"),
-                                  "/style.css": ("style.css", "text/css; charset=utf-8")}[path]
+                                  "/style.css": ("style.css", "text/css; charset=utf-8"),
+                                  "/favicon.ico": ("favicon.ico", "image/vnd.microsoft.icon")}[path]
                 self.reply(200, (STATIC / filename).read_bytes(), mime)
             elif path in TEMPLATE_IMAGES:
                 self.reply(200, TEMPLATE_IMAGES[path].read_bytes(), "image/png")
