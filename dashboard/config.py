@@ -13,6 +13,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 TEMPLATES = (
     "classic", "centered", "split", "cards", "focus", "gazette", "dial", "ink",
     "mist", "weather_band", "calendar_tiles", "night",
+    "family_grid", "thermo", "timeline", "paper",
 )
 DEFAULT_GAZETTE_TITLE = "家庭看板"
 

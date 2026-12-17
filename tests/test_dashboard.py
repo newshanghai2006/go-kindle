@@ -66,6 +66,19 @@ class RenderTests(unittest.TestCase):
             self.assertEqual(set(image.tobytes()), {0, 255})
         self.assertLess(len(png), 100000)
 
+    def test_new_gray_templates_render_with_weather_and_offline_data(self):
+        weather = demo_weather(NOW)
+        for template in ("family_grid", "thermo", "timeline", "paper"):
+            with self.subTest(template=template):
+                config = validate({"template": template, "message": "第一行\n第二行"})
+                png = render(config, weather, NOW, {"percent": 64, "charging": False})
+                with Image.open(io.BytesIO(png)) as image:
+                    self.assertEqual(image.size, (600, 800))
+                    self.assertEqual(image.mode, "L")
+                    self.assertGreater(len(set(image.tobytes())), 2)
+                offline = render(config, {"data": None}, NOW)
+                self.assertTrue(offline.startswith(b"\x89PNG\r\n\x1a\n"))
+
     def test_offline_rotation_customization_and_six_week_month(self):
         now = NOW.replace(year=2026, month=3, day=31)
         variants = [

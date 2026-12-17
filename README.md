@@ -13,7 +13,7 @@
 - 时钟、公历、星期、农历、示意月相与本月日历。
 - 当前天气、最高/最低温、体感、湿度、风速、日落，以及约未来 14 小时的气温与降雨概率。
 - 降雨提示、传统宜忌、下一个节气、自定义日期倒计时、年度进度。
-- 网页选择十二种看板模板，编辑并预览留言和日报报头，同时可设置地点、天气、刷新间隔、尺寸和旋转。
+- 网页选择十六种看板模板，编辑并预览留言和日报报头，同时可设置地点、天气、刷新间隔、尺寸和旋转。
 - 断网使用上次天气缓存，并标注缓存观测时间；从未获取过天气时明确显示离线，日期和农历正常工作。
 - 直接运行、systemd 或 Docker 部署；KUAL 菜单启动与停止显示。
 - Kindle 自动上报电量与充电状态，显示在看板右下角；未知或过期的电量明确标注。
@@ -241,7 +241,12 @@ cat /mnt/us/extensions/go-kindle/dashboard.log
 | ![雾窗时钟](dashboard/static/templates/mist.png) | ![天气色带](dashboard/static/templates/weather_band.png) | ![日历拼贴](dashboard/static/templates/calendar_tiles.png) | ![夜读时钟](dashboard/static/templates/night.png) |
 | 渐层大钟、五日天气和浅灰留言卡 | 用横条对比七日高低温范围 | 突出当天日期，搭配整月日历和四日天气 | 深灰底、白字时钟和三日天气 |
 
-各款留言模板都支持多行文字、天气预报、农历和 Kindle 电量。留言区域会根据可用空间缩小字号和换行。双留言卡的第二条留言显示在右侧卡片，切换模板时会保留其内容。经典看板关闭天气、宜忌或年度进度后，相应位置显示留言。各版式都可设置常驻的页脚短句。缩略图使用演示数据，实际画面使用服务器获取的预报与 Kindle 上报的电量。
+| 家庭网格 | 温度轨迹 | 信息时间线 | 灰阶杂志 |
+| --- | --- | --- | --- |
+| ![家庭网格](dashboard/static/templates/family_grid.png) | ![温度轨迹](dashboard/static/templates/thermo.png) | ![信息时间线](dashboard/static/templates/timeline.png) | ![灰阶杂志](dashboard/static/templates/paper.png) |
+| 四张信息卡同时显示天气、日期、农历和留言 | 用温度范围条表现七日高低温与当前天气 | 用垂直节点组织时间、天气预报和农历 | 报纸式标题、天气主卡、七日预报和深色留言区 |
+
+各款留言模板都支持多行文字、天气预报、农历和 Kindle 电量。新增四款模板使用 16 级灰度表现卡片、渐变、温度条和深色信息区。留言区域会根据可用空间缩小字号和换行。双留言卡的第二条留言显示在右侧卡片，切换模板时会保留其内容。经典看板关闭天气、宜忌或年度进度后，相应位置显示留言。各版式都可设置常驻的页脚短句。缩略图使用演示数据，实际画面使用服务器获取的预报与 Kindle 上报的电量。
 
 已经部署的玩客云可更新服务器代码并重启 `go-kindle.service`。新版继续向 Kindle 提供原来的 `/dashboard.png` 地址，现有配置首次启动时默认选中经典看板。
 
@@ -265,7 +270,7 @@ cat /mnt/us/extensions/go-kindle/dashboard.log
 | `show_year_progress` | true | 控制经典版和桌上日报的年度进度 |
 | `countdown_title` | 新年 | 自定义倒计时名称 |
 | `countdown_date` | 空 | `YYYY-MM-DD`；空表示下一年元旦；过去日期显示“天前” |
-| `template` | classic | `classic`、`centered`、`split`、`cards`、`focus`、`gazette`、`dial`、`ink`、`mist`、`weather_band`、`calendar_tiles`、`night` |
+| `template` | classic | `classic`、`centered`、`split`、`cards`、`focus`、`gazette`、`dial`、`ink`、`mist`、`weather_band`、`calendar_tiles`、`night`、`family_grid`、`thermo`、`timeline`、`paper` |
 | `gazette_title` | 家庭看板 | 桌上日报的报头，最多 24 个字符，留空时使用默认文字 |
 | `message` | 保持好奇，认真生活。 | 主留言，支持换行，最多 120 字符。经典版用作模块关闭时的寄语 |
 | `message_secondary` | 空 | 双留言卡的右侧留言，支持换行，最多 120 字符 |
